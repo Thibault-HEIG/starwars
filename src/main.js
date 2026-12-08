@@ -1,44 +1,74 @@
 import { getNode, getNodes, cloneTemplate, forEach, on } from './utils/dom.js';
 import { loadJson, loadJsonUrls } from './utils/fetch.js';
 
+let theme = localStorage.getItem('theme') ?? 'light';
+document.body.dataset.theme = theme;
+
+// Theme switch
+on('#theme-toggle', 'click', () => {
+    const currentTheme = localStorage.getItem('theme') ?? 'light';
+    let nextTheme;
+
+    if (currentTheme === 'light') {
+        nextTheme = 'dark';
+    } else {
+        nextTheme = 'light';
+    }
+    document.body.dataset.theme = nextTheme;
+    localStorage.setItem('theme', nextTheme);
+})
+
 const FILMS_API_URL = "https://swapi.dev/api/films/";
 
 const MOVIES_DIV = getNode('#movies');
 
+getNode("#fetch-loader").removeAttribute('hidden');
 const data = await loadJson(FILMS_API_URL);
-const results = data['results'];
+const results = data.results;
 results.sort((a, b) => a.episode_id - b.episode_id);
 
-for (let i = 0; i < results.length; i++) {
-    const infos = results[i];
+// Display data
+for (const result of results) {
     let article = cloneTemplate('#movie-template');
 
-    article.setAttribute('data-movie-id', infos.episode_id);
-    getNode('.movie-episode', article).innerText = infos.episode_id;
-    getNode('.movie-name', article).innerText = infos.title;
+    article.setAttribute('data-movie-id', result.episode_id);
+    getNode('.movie-episode', article).innerText = result.episode_id;
+    getNode('.movie-name', article).innerText = result.title;
 
-    const urls = JSON.stringify(infos.planets);
+    const urls = JSON.stringify(result.planets);
     getNode('.btn-planets', article).setAttribute('data-planet-urls', urls);
 
     MOVIES_DIV.append(article);
 }
+getNode("#fetch-loader").setAttribute('hidden', true);
 
+// Click on planètes
 on('.btn-planets', 'click', async (btn) => {
     btn.disabled = true;
-    let planets = await loadJsonUrls(JSON.parse(btn.getAttribute('data-planet-urls')));
-    planets.sort((a, b) => a.name.localeCompare(b.name));
+    getNode("#fetch-loader").removeAttribute('hidden');
 
     const movie = btn.closest('.movie');
-    const planetsList = getNode('.planets', movie);
+    const planetsList = getNode('ul.planets', movie);
 
-    for (let i = 0; i < planets.length; i++) {
-        const infos = planets[i];
-        let planet = cloneTemplate('#planet-template');
+    try {
+        if (planetsList.children.length === 0) {
+            let planets = await loadJsonUrls(JSON.parse(btn.getAttribute('data-planet-urls')));
+            planets.sort((a, b) => a.name.localeCompare(b.name));
 
-        getNode('.planet-climate', planet).innerText = infos.climate;
-        getNode('.planet-name', planet).innerText = infos.name;
-        getNode('.planet-diameter', planet).innerText = infos.diameter;
+            for (const planet of planets) {
+                let planetItem = cloneTemplate('#planet-template');
 
-        planetsList.append(planet);
+                getNode('.planet-climate', planetItem).innerText = planet.climate;
+                getNode('.planet-name', planetItem).innerText = planet.name;
+                getNode('.planet-diameter', planetItem).innerText = planet.diameter;
+
+                planetsList.append(planetItem);
+            }
+        } else {
+            planetsList.hidden = !planetsList.hidden;
+        }
+    } finally {
+        btn.disabled = false;
+        getNode("#fetch-loader").setAttribute('hidden', true);
     }
 })
